@@ -1,0 +1,39 @@
+Bootstrap: docker
+From: ubuntu:22.04
+
+# Platanus-allee has no Bioconda package or BioContainer, so build it here:
+#   apptainer build containers/platanus-allee.sif workflow/containers/platanus-allee.def
+#
+# Upstream's Makefile compiles with -march=native, which ties the binary to
+# the CPU it was built on. This recipe swaps that for x86-64-v3 (AVX2; any
+# Intel Haswell / AMD Zen or newer node) and keeps every other upstream flag.
+# If your cluster nodes are older than that, change MARCH below.
+
+%labels
+    software platanus_allee
+    version 2.4.0
+    source https://github.com/rkajitani/Platanus-allee
+
+%post
+    PLATANUS_VERSION=v2.4.0
+    MARCH=x86-64-v3
+
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update
+    apt-get install -y --no-install-recommends \
+        g++ make git ca-certificates file gzip bzip2 procps
+    rm -rf /var/lib/apt/lists/*
+
+    git clone --depth 1 --branch "$PLATANUS_VERSION" \
+        https://github.com/rkajitani/Platanus-allee.git /opt/platanus-allee
+    cd /opt/platanus-allee
+    sed -i "s/-march=native/-march=$MARCH/" Makefile
+    make -j"$(nproc)"
+    install -m 0755 platanus_allee /usr/local/bin/platanus_allee
+    make clean
+
+%test
+    platanus_allee 2>&1 | grep -qi "platanus" && echo "platanus_allee OK"
+
+%runscript
+    exec platanus_allee "$@"

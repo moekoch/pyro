@@ -1,0 +1,12 @@
+# Environment for running the workflow itself (the tools come from containers
+# or per-rule conda envs).
+#   conda env create -f environment.yaml && conda activate pyro
+name: pyro
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - python>=3.11
+  - snakemake>=8,<10
+  - snakemake-executor-plugin-slurm

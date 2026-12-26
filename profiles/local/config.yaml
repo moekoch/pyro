@@ -1,0 +1,10 @@
+# Single machine (workstation or an interactive HPC node).
+#   snakemake --profile profiles/local            # everything
+#   snakemake --profile profiles/local qc         # read QC + coverage only
+cores: 32
+software-deployment-method: apptainer   # or: conda
+# Reads or references outside this directory must be bound into containers:
+# apptainer-args: "--bind /path/to/reads"
+printshellcmds: true
+rerun-incomplete: true
+keep-going: true

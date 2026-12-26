@@ -1,0 +1,160 @@
+###############################################################################
+# Pyro (Illumina-only) configuration
+#
+# Paths are relative to the directory you run snakemake from (the repo root),
+# or absolute. Every key below is read by the workflow; nothing is decorative.
+###############################################################################
+
+#############
+## Samples ##
+#############
+# One entry per species/specimen. Sample names become directory names, so use
+# letters, digits, "_" or "-" only.
+#
+#   r1, r2        raw (or already-trimmed) paired-end reads, .fastq.gz
+#   genome_size   haploid genome size in bp. Set to 0 to estimate it with
+#                 GenomeScope2 (needs decent coverage, roughly >= 15x).
+#   insert_mean,  fragment (insert) size of the library in bp. Leave at 0 to
+#   insert_sd     estimate from fastp's overlap analysis (see README: this is
+#                 biased low when most inserts are longer than ~2x read length).
+#   reference     optional FASTA of a reference genome for the SAME species.
+#                 Used by QUAST (alignment-based metrics) and BUSCO (baseline).
+#                 Leave "" if there is none.
+samples:
+  Mchinensis:
+    r1: "reads/Mchinensis_R1.fastq.gz"
+    r2: "reads/Mchinensis_R2.fastq.gz"
+    genome_size: 0
+    insert_mean: 0
+    insert_sd: 0
+    reference: ""
+  Mcathayensis:
+    r1: "reads/Mcathayensis_R1.fastq.gz"
+    r2: "reads/Mcathayensis_R2.fastq.gz"
+    genome_size: 1480000000   # Ma et al. 2023, Genes 14:1365 (chromosome-level assembly)
+    insert_mean: 0
+    insert_sd: 0
+    reference: ""
+  Mmelanioides:
+    r1: "reads/Mmelanioides_R1.fastq.gz"
+    r2: "reads/Mmelanioides_R2.fastq.gz"
+    genome_size: 0
+    insert_mean: 0
+    insert_sd: 0
+    reference: ""
+  Hjaponica:
+    r1: "reads/Hjaponica_R1.fastq.gz"
+    r2: "reads/Hjaponica_R2.fastq.gz"
+    genome_size: 0
+    insert_mean: 0
+    insert_sd: 0
+    reference: ""
+
+# Read length of the run (bp). Used by SOAPdenovo2 (max_rd_len).
+read_length: 150
+
+################
+## Assemblers ##
+################
+# Which assemblers to run on every sample. Available:
+#   platanus_allee  heterozygosity-aware; needs the locally built container (README)
+#   soapdenovo2     fast; "sparse" mode below cuts memory a lot
+#   masurca         usually the best Illumina-only assembler; memory hungry
+#   abyss           Bloom-filter mode, memory-efficient
+#   megahit         very low memory; meant for metagenomes but a useful baseline
+#   spades          NOT designed for Gb-scale genomes; expect very high memory use
+assemblers:
+  - platanus_allee
+  - soapdenovo2
+  - masurca
+  - abyss
+
+# Assembler-specific settings
+soapdenovo2:
+  kmer: 63              # 13-127 (the 127mer binary is used)
+  mode: "sparse"        # "sparse" (sparse_pregraph, far less RAM) or "all" (classic)
+abyss:
+  kmer: 96
+  kc: 2                 # minimum k-mer count; 3 for high coverage (>50x), 2 otherwise
+  H: 4                  # Bloom filter hash functions
+  bloom_gb: 0           # Bloom filter budget (GB). 0 = 16 x genome size (ABySS docs: 50G for 3.1 Gb)
+masurca:
+  extra_params: ""      # extra lines appended to the PARAMETERS block, e.g. "SOAP_ASSEMBLY=1"
+
+#################
+## Read QC ##
+#################
+fastp:
+  # Extra fastp arguments. Defaults trim adapters (auto-detected for PE), drop
+  # reads < 50 bp and trim poly-G tails. If your reads are ALREADY trimmed, use:
+  #   "--disable_adapter_trimming --disable_quality_filtering --disable_length_filtering"
+  # (fastp still runs, because its JSON feeds coverage and insert-size estimates.)
+  extra: "--detect_adapter_for_pe --length_required 50 --trim_poly_g"
+
+# Coverage gate, computed from post-trimming bases / genome size.
+coverage:
+  warn_below: 30        # print a warning in the log and read summary
+  fail_below: 0         # stop the workflow before assembly if below this (0 = never)
+
+kmer:
+  k: 21
+  hash_size: "2G"       # jellyfish -s; it grows automatically if too small
+  histo_max: 1000000    # jellyfish histo -h; large values help repeat-rich genomes
+  ploidy: 2
+
+################
+## Evaluation ##
+################
+busco:
+  # mollusca_odb10 matches most published mollusc assemblies; mollusca_odb12
+  # (or odb12.2) is the current OrthoDB release. Both work with BUSCO 6.
+  lineage: "mollusca_odb10"
+  download_path: "resources/busco_downloads"
+
+quast:
+  min_contig: 500
+
+# Delete each assembler's working directory after its final FASTA is copied
+# out. Intermediates for a Gb-scale genome can be hundreds of GB.
+cleanup_workdirs: false
+
+###############
+## Resources ##
+###############
+# Per-rule threads, memory (GB) and wall time (minutes). Used locally (threads
+# are capped by --cores) and by the SLURM executor (mem_mb/runtime requests).
+resources:
+  fastp:          {threads: 16, mem_gb: 16,  runtime_min: 480}
+  fastqc:         {threads: 2,  mem_gb: 4,   runtime_min: 240}
+  jellyfish:      {threads: 16, mem_gb: 64,  runtime_min: 480}
+  genomescope:    {threads: 1,  mem_gb: 8,   runtime_min: 60}
+  platanus_allee: {threads: 32, mem_gb: 256, runtime_min: 4320}
+  soapdenovo2:    {threads: 32, mem_gb: 128, runtime_min: 2880}
+  masurca:        {threads: 32, mem_gb: 256, runtime_min: 7200}
+  abyss:          {threads: 32, mem_gb: 64,  runtime_min: 4320}
+  megahit:        {threads: 32, mem_gb: 64,  runtime_min: 2880}
+  spades:         {threads: 32, mem_gb: 500, runtime_min: 7200}
+  quast:          {threads: 8,  mem_gb: 32,  runtime_min: 480}
+  busco:          {threads: 16, mem_gb: 32,  runtime_min: 1440}
+  multiqc:        {threads: 1,  mem_gb: 4,   runtime_min: 60}
+
+################
+## Containers ##
+################
+# Used with `--sdm apptainer`. All are BioContainers images except
+# Platanus-allee, which has no Bioconda package: build it once with
+#   apptainer build containers/platanus-allee.sif workflow/containers/platanus-allee.def
+containers:
+  fastp:          "docker://quay.io/biocontainers/fastp:1.4.0--h43da1c4_0"
+  fastqc:         "docker://quay.io/biocontainers/fastqc:0.13.0--hdfd78af_0"
+  jellyfish:      "docker://quay.io/biocontainers/kmer-jellyfish:2.3.1--py311pl5321he264feb_6"
+  genomescope:    "docker://quay.io/biocontainers/genomescope2:2.1.0--py313r44hdfd78af_0"
+  platanus_allee: "containers/platanus-allee.sif"
+  soapdenovo2:    "docker://quay.io/biocontainers/soapdenovo2:2.42--h5814d7d_0"
+  masurca:        "docker://quay.io/biocontainers/masurca:4.1.4--ha5bb246_2"
+  abyss:          "docker://quay.io/biocontainers/abyss:2.3.10--h4a2768f_3"
+  megahit:        "docker://quay.io/biocontainers/megahit:1.2.9--haf24da9_8"
+  spades:         "docker://quay.io/biocontainers/spades:4.3.0--hde4eca7_2"
+  quast:          "docker://quay.io/biocontainers/quast:5.3.0--py313pl5321h5ca1c30_2"
+  busco:          "docker://quay.io/biocontainers/busco:6.1.0--pyhdfd78af_2"
+  multiqc:        "docker://quay.io/biocontainers/multiqc:1.35--pyhdfd78af_2"

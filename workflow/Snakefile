@@ -1,0 +1,52 @@
+"""
+Pyro (Illumina-only): de novo assembly of paired-end short reads, with read QC,
+k-mer genome profiling and side-by-side evaluation of several assemblers.
+
+Targets:
+    snakemake --profile profiles/local qc      # read QC, coverage, GenomeScope only
+    snakemake --profile profiles/local         # everything (default rule `all`)
+"""
+
+from snakemake.utils import min_version
+
+min_version("8.0")
+
+
+configfile: "config/config.yaml"
+
+
+include: "rules/common.smk"
+include: "rules/qc.smk"
+include: "rules/kmer.smk"
+include: "rules/assembly.smk"
+include: "rules/evaluate.smk"
+
+
+localrules:
+    all,
+    qc,
+    genome_size,
+    read_summary,
+
+
+rule all:
+    input:
+        all_assemblies(),
+        expand("results/{sample}/quast/report.tsv", sample=SAMPLES),
+        all_busco(),
+        "results/multiqc/multiqc_report.html",
+
+
+rule qc:
+    input:
+        expand("results/{sample}/stats/read_summary.tsv", sample=SAMPLES),
+        expand(
+            "results/{sample}/fastqc/{sample}_R{n}.trimmed_fastqc.html",
+            sample=SAMPLES,
+            n=[1, 2],
+        ),
+        [
+            f"results/{s}/genomescope/summary.txt"
+            for s in SAMPLES
+            if not SAMPLES[s].get("genome_size")
+        ],

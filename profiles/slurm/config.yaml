@@ -1,0 +1,22 @@
+# SLURM cluster. Needs: pip install snakemake-executor-plugin-slurm
+#   snakemake --profile profiles/slurm
+# Run it from a login node inside tmux/screen; it submits one job per rule.
+executor: slurm
+jobs: 20
+software-deployment-method: apptainer   # or: conda
+# apptainer-args: "--bind /path/to/reads"
+default-resources:
+  slurm_account: "CHANGE_ME"
+  slurm_partition: "CHANGE_ME"
+  mem_mb: 4096
+  runtime: 60
+# Per-rule threads/mem/runtime come from config/config.yaml `resources`.
+# Override a partition for big-memory jobs here, e.g.:
+# set-resources:
+#   masurca:
+#     slurm_partition: "bigmem"
+latency-wait: 120
+retries: 1
+printshellcmds: true
+rerun-incomplete: true
+keep-going: true
